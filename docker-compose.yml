@@ -27,8 +27,12 @@ services:
       MONGODB_URI: mongodb://mongodb:27017/foodshare
       AI_SERVICE_URL: http://ai-service:8000
       FRONTEND_ORIGIN: http://localhost:5173,http://localhost:3000
+      BREVO_EMAIL_VERIFICATION_ENABLED: "${BREVO_EMAIL_VERIFICATION_ENABLED:-true}"
+      BREVO_API_KEY: "${BREVO_API_KEY:-}"
+      BREVO_FROM_EMAIL: "${BREVO_FROM_EMAIL:-}"
+      APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
     ports:
-      - "8080:8080"
+      - "${FOODSHARE_BACKEND_PORT:-8080}:8080"
     restart: unless-stopped
 
   frontend:

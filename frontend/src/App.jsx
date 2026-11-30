@@ -8,6 +8,7 @@ import Layout from "./components/Layout.jsx";
 
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
+import VerifyEmail from "./pages/VerifyEmail.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import MyDonations from "./pages/MyDonations.jsx";
 import Requests from "./pages/Requests.jsx";
@@ -64,6 +65,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" /> : <Login />} />
       <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <Register />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/scan" element={user && user.role === "donor" ? <ScanQRPage /> : <Navigate to="/login" replace />} />
 
       <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />

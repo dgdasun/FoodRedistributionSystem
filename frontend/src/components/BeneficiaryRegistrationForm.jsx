@@ -97,6 +97,7 @@ export default function BeneficiaryRegistrationForm({
   submitting = false,
   submitError = "",
   wrapperClassName = "w-full space-y-4",
+  changeEmail,
   // Previously submitted values, so returning from the agreement step
   // repopulates the form instead of starting blank.
   initialValues = null,
@@ -173,7 +174,7 @@ export default function BeneficiaryRegistrationForm({
             className={fieldClass(!!showError("contactPersonName"))}
             placeholder="Kasun Perera"
             value={values.contactPersonName}
-            onChange={(e) => update("contactPersonName", e.target.value)}
+            readOnly
             onBlur={() => markTouched("contactPersonName")}
           />
           <ErrorText>{showError("contactPersonName")}</ErrorText>
@@ -186,10 +187,11 @@ export default function BeneficiaryRegistrationForm({
             className={fieldClass(!!showError("email"))}
             placeholder="name@organization.lk"
             value={values.email}
-            onChange={(e) => update("email", e.target.value)}
+            readOnly
             onBlur={() => markTouched("email")}
           />
           <ErrorText>{showError("email")}</ErrorText>
+          {changeEmail}
         </div>
       </div>
 

@@ -77,7 +77,10 @@ export default function Register() {
   const [beneficiaryValues, setBeneficiaryValues] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [stage, setStage] = useState("form"); // form | agreement
+  const [stage, setStage] = useState("contact");
+  const [challengeId, setChallengeId] = useState("");
+  const [code, setCode] = useState("");
+  const [emailVerificationToken, setEmailVerificationToken] = useState("");
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
@@ -94,6 +97,47 @@ export default function Register() {
     update("email", value);
     // Once an error is showing, clear it as soon as the input becomes valid.
     if (emailError) setEmailError(validateEmail(value));
+  };
+
+  const resetEmailVerification = () => {
+    setStage("contact");
+    setChallengeId("");
+    setCode("");
+    setEmailVerificationToken("");
+    setError("");
+  };
+
+  const submitContact = async (verifyCode) => {
+    if (!form.name.trim()) {
+      setError("Enter your contact name.");
+      return;
+    }
+    setError("");
+    const email = form.email.trim();
+    const validation = validateEmail(email);
+    setEmailError(validation);
+    if (validation) return;
+
+    setLoading(true);
+    try {
+      if (verifyCode) {
+        const result = await api.post("/auth/signup-email/verify", { email, challengeId, code });
+        setEmailVerificationToken(result.emailVerificationToken);
+        setStage("form");
+      } else {
+        const result = await api.post("/auth/signup-email/send", { email });
+        if (result.required) {
+          setChallengeId(result.challengeId);
+          setCode("");
+        } else {
+          setStage("form");
+        }
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handlePhoneChange = (value) => {
@@ -182,12 +226,16 @@ export default function Register() {
       }
 
       // Verification documents are uploaded after sign-in, from the dashboard / profile.
-      const { user } = await api.post("/auth/register", payload);
+      const { user } = await api.post("/auth/register", { ...payload, emailVerificationToken });
       login(user);
       navigate("/dashboard");
     } catch (e2) {
+      if (e2.response?.data?.code === "SIGNUP_EMAIL_VERIFICATION_REQUIRED") {
+        resetEmailVerification();
+      } else {
+        setStage("form");
+      }
       setError(e2.message || "Failed to register. Please try again.");
-      setStage("form");
     } finally {
       setLoading(false);
     }
@@ -206,6 +254,12 @@ export default function Register() {
 
   const isOrganizationMode = form.role !== "donor";
   const showBeneficiaryForm = stage === "form" && isOrganizationMode;
+
+  const changeEmail = (
+    <button type="button" className="auth-pledge-back" onClick={resetEmailVerification} disabled={loading}>
+      Change email address
+    </button>
+  );
 
   const roleSelector = (
     <div className="mb-4">
@@ -281,7 +335,44 @@ export default function Register() {
           </div>
 
           <div className="w-full">
-            {stage === "agreement" ? (
+            {stage === "contact" ? (
+              <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitContact(Boolean(challengeId)); }}>
+                <div className="auth-input-group">
+                  <label htmlFor="signup-contact-name">Contact Name</label>
+                  <input id="signup-contact-name" className="auth-input" autoComplete="name" required
+                    value={form.name} readOnly={loading || Boolean(challengeId)} onChange={(e) => update("name", e.target.value)} />
+                </div>
+                <div className="auth-input-group">
+                  <label htmlFor="signup-contact-email">Email Address</label>
+                  <input id="signup-contact-email" className="auth-input" inputMode="email" autoComplete="email"
+                    required maxLength={254} readOnly={loading || Boolean(challengeId)} value={form.email}
+                    aria-invalid={Boolean(emailError)} aria-describedby={emailError ? "signup-contact-error" : undefined}
+                    onChange={(e) => handleEmailChange(e.target.value)} />
+                  {emailError && <p id="signup-contact-error" role="alert" className="auth-pledge-error">{emailError}</p>}
+                </div>
+                {challengeId && (
+                  <div className="auth-input-group">
+                    <label htmlFor="signup-email-code">Verification Code</label>
+                    <p role="status">Enter the six-digit code we sent to your email.</p>
+                    <input id="signup-email-code" className="auth-input" inputMode="numeric" autoComplete="one-time-code"
+                      required pattern="[0-9]{6}" maxLength={6} value={code} readOnly={loading}
+                      onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} />
+                  </div>
+                )}
+                {error && <p role="alert" className="auth-pledge-error">{error}</p>}
+                <button type="submit" className="auth-submit-btn" disabled={loading}>
+                  {loading ? "Please wait…" : challengeId ? "Verify email" : "Send verification code"}
+                </button>
+                {challengeId && (
+                  <>
+                    <button type="button" className="btn btn-outline" disabled={loading} onClick={() => submitContact(false)}>
+                      Resend code
+                    </button>
+                    {changeEmail}
+                  </>
+                )}
+              </form>
+            ) : stage === "agreement" ? (
               <div className="auth-pledge-step">
                 <button type="button" className="auth-pledge-back" onClick={backToForm} disabled={loading}>
                   <ArrowLeft size={16} aria-hidden="true" />
@@ -291,7 +382,7 @@ export default function Register() {
                 <div className="auth-pledge-progress" aria-hidden="true">
                   <span className="done" /><span className="active" />
                 </div>
-                <p className="auth-pledge-step-label">Step 2 of 2 · Review and accept</p>
+                <p className="auth-pledge-step-label">Review and accept</p>
 
                 <section className="auth-pledge" aria-labelledby="pledge-title">
                   <div className="auth-pledge-head">
@@ -323,7 +414,8 @@ export default function Register() {
                 {roleSelector}
                 <BeneficiaryRegistrationForm
                   onSubmit={handleBeneficiarySubmit}
-                  initialValues={beneficiaryValues}
+                  initialValues={{ ...beneficiaryValues, contactPersonName: form.name, email: form.email }}
+                  changeEmail={changeEmail}
                   submitError={error}
                   wrapperClassName="w-full space-y-4"
                 />
@@ -341,7 +433,7 @@ export default function Register() {
                       className="auth-input"
                       placeholder="Full name"
                       value={form.name}
-                      onChange={(e) => update("name", e.target.value)}
+                      readOnly
                       required
                     />
                   </div>
@@ -358,8 +450,7 @@ export default function Register() {
                       className="auth-input"
                       placeholder="name@organization.lk"
                       value={form.email}
-                      onChange={(e) => handleEmailChange(e.target.value)}
-                      onBlur={() => form.email && setEmailError(validateEmail(form.email))}
+                      readOnly
                       aria-invalid={!!emailError}
                       aria-describedby={emailError ? "reg-email-error" : undefined}
                       style={emailError ? { borderColor: "var(--danger)" } : undefined}
@@ -370,6 +461,7 @@ export default function Register() {
                         {emailError}
                       </p>
                     )}
+                    {changeEmail}
                   </div>
 
                   <div className="auth-input-group">
