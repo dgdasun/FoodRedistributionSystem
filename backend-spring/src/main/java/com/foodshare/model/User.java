@@ -22,6 +22,7 @@ public class User {
 
     private String name;
     private String email;
+    private boolean emailVerificationRequired;
 
     /** BCrypt hash - never serialized back to clients. */
     private String passwordHash;
@@ -190,6 +191,15 @@ public class User {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    @JsonIgnore
+    public boolean isEmailVerificationRequired() {
+        return emailVerificationRequired;
+    }
+
+    public void setEmailVerificationRequired(boolean emailVerificationRequired) {
+        this.emailVerificationRequired = emailVerificationRequired;
     }
 
     @JsonIgnore

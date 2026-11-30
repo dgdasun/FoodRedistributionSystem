@@ -1,0 +1,68 @@
+services:
+  - type: web
+    name: zero-waste-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.render
+    healthCheckPath: /api/health
+    buildFilter:
+      paths:
+        - Dockerfile.render
+        - Dockerfile.render.dockerignore
+        - frontend/**
+        - backend-spring/**
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render-demo
+      - key: PORT
+        value: '8080'
+      - key: JAVA_TOOL_OPTIONS
+        value: '-XX:MaxRAMPercentage=55.0 -XX:ActiveProcessorCount=2'
+      - key: DEMO_ACCESS_PASSWORD
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
+      - key: APP_PUBLIC_URL
+        fromService:
+          type: web
+          name: zero-waste-demo
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: FRONTEND_ORIGIN
+        fromService:
+          type: web
+          name: zero-waste-demo
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: zero-waste-demo-ai
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: AI_SERVICE_TOKEN
+        fromService:
+          type: web
+          name: zero-waste-demo-ai
+          envVarKey: AI_SERVICE_TOKEN
+      - key: AI_SERVICE_READ_TIMEOUT_MS
+        value: '75000'
+
+  - type: web
+    name: zero-waste-demo-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: ai-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: '8000'
+      - key: AI_SERVICE_TOKEN
+        generateValue: true
+      - key: OPENBLAS_NUM_THREADS
+        value: '1'
+      - key: OMP_NUM_THREADS
+        value: '1'

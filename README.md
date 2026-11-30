@@ -133,6 +133,80 @@ nginx-served production build of the React frontend, wired together:
 | AI service | http://localhost:8000        |
 | MongoDB    | localhost:27017              |
 
+If another project uses host port `8080`, add `FOODSHARE_BACKEND_PORT=8081`
+to a `.env` file in the project root and run `docker compose up -d backend`.
+The website is available at `http://localhost:3000`, and the direct backend
+URL is `http://localhost:8081/api` with this setting. If you run the Flutter app
+against Docker, use `--dart-define=API_URL=http://10.0.2.2:8081` for the Android
+emulator or use your computer's LAN IP on a physical device.
+
+## Hosting a demo on Render and MongoDB Atlas
+
+The Render Blueprint runs the React site and Spring API together on one HTTPS
+URL and the Python AI service on a second free web service. The hosted site
+asks for a shared demo password before showing the app or its API. Use a fresh
+Atlas database and sample data for this demo.
+
+1. Create a MongoDB Atlas **M0** cluster, preferably in Singapore. Create a
+   database user with read and write access to `foodshare`. Copy the Atlas
+   connection string and include `/foodshare` after the hostname and before
+   any `?` options.
+2. Push the deployment files and app changes to the GitHub branch you want to
+   host. In Render, select **New → Blueprint**, connect that repository, and
+   choose the branch. Keep the workspace on its free plan.
+3. At the Blueprint prompt, set `MONGODB_URI`, `BREVO_API_KEY`, and
+   `BREVO_FROM_EMAIL` using your Atlas connection string, Brevo key, and
+   verified sender email. Render generates the demo password and the token
+   used between the web and AI services.
+4. In the Render web service, open **Connect → Outbound**. Add these IP ranges
+   to Atlas **Network Access**. Redeploy `zero-waste-demo` if its first deploy
+   failed before Atlas access was configured.
+5. Open the `zero-waste-demo` URL. At the browser prompt, enter `demo` and the
+   `DEMO_ACCESS_PASSWORD` shown in the service's Render environment settings.
+   Then sign in with a seeded demo account. Check that the app loads, a new
+   registration receives a code, and the AI service responds from the app.
+
+The free services share 750 running hours per workspace each month and go
+idle after 15 minutes. Allow time for the app and AI service to wake up.
+Uploaded files and retrained models on Render's local disk can disappear on
+restart or redeploy. [Render free plan](https://render.com/docs/free) ·
+[Atlas M0 setup](https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/)
+
+## Testing signup email verification with Brevo
+
+Signup starts with **Contact Name** and **Email Address**. Brevo sends a six-digit
+code. Enter it to unlock the rest of the form. The backend creates the account
+when the completed form is submitted with that email's verification token.
+Existing and seeded accounts can sign in while you set up Brevo. Beneficiary and
+farm document approval still happens in the admin dashboard. For local
+development without email, set `BREVO_EMAIL_VERIFICATION_ENABLED=false`.
+
+Run these commands in PowerShell from the project root. Use a verified Brevo
+sender address and an inbox you can check for the test recipient. Keep the key
+in the terminal environment.
+
+```powershell
+$brevoKey = Read-Host 'Paste your Brevo API key' -AsSecureString
+$env:BREVO_API_KEY = [System.Net.NetworkCredential]::new('', $brevoKey).Password
+$brevoKey.Dispose()
+$env:BREVO_FROM_EMAIL = Read-Host 'Verified Brevo sender address'
+$env:BREVO_TEST_TO = Read-Host 'Test recipient address'
+mvn -f backend-spring/pom.xml "-Dtest=BrevoEmailSmokeIT" test
+```
+
+The Maven command sends one email with a sample code. To try signup with a real
+verification code, start the Docker stack from the same terminal.
+
+```powershell
+docker compose up -d --build
+```
+
+At `http://localhost:3000/register`, enter your contact name and an unused email
+address you control. Select **Send verification code**, enter the code, and select
+**Verify email**. Finish the form to create the account. Codes expire in 10
+minutes and allow five attempts. You can request a new code after one minute.
+Once verified, you have 30 minutes to submit the form.
+
 ## Demo accounts (no password — this is a Project I prototype)
 
 | Role                  | Email                          |

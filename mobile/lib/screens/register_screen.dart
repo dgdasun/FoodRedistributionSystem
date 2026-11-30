@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/api_client.dart';
 import '../core/app_state.dart';
 import '../core/pickers.dart';
 import '../core/theme.dart';
@@ -40,9 +42,11 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _contactForm = GlobalKey<FormState>();
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _code = TextEditingController();
   final _phone = TextEditingController();
   final _org = TextEditingController();
   final _location = TextEditingController();
@@ -53,12 +57,65 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final Set<String> _storage = {};
   PickedFile? _document;
   bool _agreementStage = false, _busy = false, _obscure = true;
+  bool _contactComplete = false;
+  String? _challengeId;
+  String? _emailVerificationToken;
   String? _error;
 
   bool get _isDonor => _role == 'donor';
   bool get _isBeneficiary => _role == 'beneficiary';
 
   String? _required(String? v) => (v == null || v.trim().isEmpty) ? 'Required' : null;
+
+  String? _validateEmail(String? email) {
+    if (_required(email) != null) return 'Required';
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email!.trim()) ? null : 'Enter a valid email';
+  }
+
+  void _resetEmailVerification() {
+    _contactComplete = false;
+    _challengeId = null;
+    _emailVerificationToken = null;
+    _code.clear();
+    _error = null;
+  }
+
+  Future<void> _submitContact({bool verify = false}) async {
+    if (_busy) return;
+    if ((verify || _challengeId == null) && !_contactForm.currentState!.validate()) return;
+    final api = context.read<AppState>().api;
+    final email = _email.text.trim();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (verify) {
+        final response = await api.post('/auth/signup-email/verify', {
+          'email': email,
+          'challengeId': _challengeId,
+          'code': _code.text,
+        });
+        if (!mounted) return;
+        setState(() {
+          _emailVerificationToken = response['emailVerificationToken'] as String;
+          _contactComplete = true;
+        });
+      } else {
+        final response = await api.post('/auth/signup-email/send', {'email': email});
+        if (!mounted) return;
+        setState(() {
+          _challengeId = response['challengeId'] as String?;
+          _contactComplete = response['required'] == false;
+          _code.clear();
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   void _continue() {
     setState(() => _error = null);
@@ -97,6 +154,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'orgType': switch (_role) { 'donor' => 'Donor', 'farm' => 'Farm', _ => 'Beneficiary Organization' },
         'name': _name.text.trim(),
         'email': _email.text.trim(),
+        'emailVerificationToken': _emailVerificationToken,
         'password': _password.text,
         'phone': _phone.text.trim(),
         'organizationName': _org.text.trim(),
@@ -127,6 +185,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
+          if (e is ApiException && e.code == 'SIGNUP_EMAIL_VERIFICATION_REQUIRED') {
+            _resetEmailVerification();
+          }
           _error = errorText(e);
           _agreementStage = false;
         });
@@ -134,6 +195,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _email, _code, _phone, _org, _location, _served, _password, _confirm]) {
+      controller.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -151,12 +220,66 @@ class _RegisterScreenState extends State<RegisterScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: _agreementStage ? _agreement(context) : _details(context),
+                child: _agreementStage ? _agreement(context) : _contactComplete ? _details(context) : _contact(context),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _contact(BuildContext context) {
+    final waitingForCode = _challengeId != null;
+    return Form(
+      key: _contactForm,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextFormField(
+          controller: _name,
+          readOnly: _busy || waitingForCode,
+          textCapitalization: TextCapitalization.words,
+          autofillHints: const [AutofillHints.name],
+          decoration: const InputDecoration(labelText: 'Contact Name'),
+          validator: _required,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _email,
+          readOnly: _busy || waitingForCode,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          autofillHints: const [AutofillHints.email],
+          decoration: const InputDecoration(labelText: 'Email Address'),
+          validator: _validateEmail,
+        ),
+        if (waitingForCode) ...[
+          const SizedBox(height: 12),
+          const Text('Enter the six-digit code we sent to your email.'),
+          TextFormField(
+            controller: _code,
+            readOnly: _busy,
+            keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'Verification Code'),
+            validator: (value) => value?.length == 6 ? null : 'Enter all six digits',
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: _busy ? null : () => _submitContact(verify: waitingForCode),
+          child: Text(_busy ? 'Please wait…' : waitingForCode ? 'Verify email' : 'Send verification code'),
+        ),
+        if (waitingForCode) ...[
+          TextButton(onPressed: _busy ? null : () => _submitContact(), child: const Text('Resend code')),
+          TextButton(onPressed: _busy ? null : () => setState(_resetEmailVerification), child: const Text('Change email address')),
+        ],
+      ]),
     );
   }
 
@@ -190,6 +313,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const SizedBox(height: 18),
           TextFormField(
             controller: _name,
+            readOnly: true,
             textCapitalization: TextCapitalization.words,
             autofillHints: const [AutofillHints.name],
             decoration: const InputDecoration(labelText: 'Contact name', prefixIcon: Icon(Icons.person_outline_rounded)),
@@ -198,15 +322,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _email,
+            readOnly: true,
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
             autofillHints: const [AutofillHints.email],
             decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline_rounded)),
-            validator: (v) {
-              if (_required(v) != null) return 'Required';
-              return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : 'Enter a valid email';
-            },
+            validator: _validateEmail,
           ),
+          TextButton(onPressed: () => setState(_resetEmailVerification), child: const Text('Change email address')),
           const SizedBox(height: 12),
           TextFormField(
             controller: _phone,

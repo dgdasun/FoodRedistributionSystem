@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/api_client.dart';
 import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -25,9 +26,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false, _obscure = true;
+  bool _verificationPending = false;
   String? _error;
+  String? _notice;
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool resend = false}) async {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() => _error = 'Enter your email and password.');
       return;
@@ -35,11 +38,28 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
     try {
-      await context.read<AppState>().login(_email.text, _password.text);
+      final state = context.read<AppState>();
+      if (resend) {
+        final data = await state.api.post('/auth/resend-verification', {
+          'email': _email.text.trim(),
+          'password': _password.text,
+        });
+        if (mounted) setState(() => _notice = data['message']?.toString());
+      } else {
+        await state.login(_email.text, _password.text);
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = errorText(e));
+      if (mounted) {
+        setState(() {
+          _error = errorText(e);
+          if (!resend) {
+            _verificationPending = e is ApiException && e.code == 'EMAIL_VERIFICATION_REQUIRED';
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -108,6 +128,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _email,
+                    onChanged: (_) => setState(() {
+                      _verificationPending = false;
+                      _notice = null;
+                    }),
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     autocorrect: false,
@@ -134,6 +158,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 12),
                     Text(_error!, style: TextStyle(color: cs.error, fontSize: 13)),
                   ],
+                  if (_notice != null) Text(_notice!),
+                  if (_verificationPending)
+                    TextButton(
+                      onPressed: _busy ? null : () => _submit(resend: true),
+                      child: const Text('Resend verification email'),
+                    ),
                   const SizedBox(height: 18),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
@@ -160,6 +190,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           _email.text = email;
                           _password.text = 'password123';
                           _error = null;
+                          _notice = null;
+                          _verificationPending = false;
                         }),
                       ),
                   ]),

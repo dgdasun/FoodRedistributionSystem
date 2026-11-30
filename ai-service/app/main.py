@@ -21,8 +21,12 @@ Run locally:
     pip install -r requirements.txt
     uvicorn app.main:app --reload --port 8000
 """
-from fastapi import FastAPI
+import os
+from hmac import compare_digest
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.schemas import (
     PriorityRequest, PriorityResponse,
@@ -43,6 +47,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+AI_SERVICE_TOKEN = os.environ.get("AI_SERVICE_TOKEN", "")
+
+
+@app.middleware("http")
+async def require_service_token(request: Request, call_next):
+    if AI_SERVICE_TOKEN and not (request.method == "GET" and request.url.path == "/health"):
+        supplied = request.headers.get("authorization", "").encode("utf-8")
+        expected = f"Bearer {AI_SERVICE_TOKEN}".encode("utf-8")
+        if not compare_digest(supplied, expected):
+            return JSONResponse({"detail": "Service authentication required"}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health")

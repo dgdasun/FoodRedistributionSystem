@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../AuthContext.jsx";
 import { api } from "../api.js";
@@ -7,29 +7,41 @@ import { BrandWordmark } from "../components/Icons.jsx";
 import { validateEmail } from "../utils/validation.js";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const { state } = useLocation();
+  const [email, setEmail] = useState(state?.email || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [verificationPending, setVerificationPending] = useState(state?.emailVerificationPending === true);
+  const [notice, setNotice] = useState(state?.emailVerificationPending
+    ? "Check your inbox for a verification link. Enter your password to request a new link."
+    : "");
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const submit = async (resend = false) => {
     if (!email || !password) return;
     setError("");
+    setNotice("");
     const emailMsg = validateEmail(email);
     setEmailError(emailMsg);
     if (emailMsg) return;
     setLoading(true);
     try {
-      const { user } = await api.post("/auth/login", { email: email.trim(), password });
+      const credentials = { email: email.trim(), password };
+      if (resend) {
+        const { message } = await api.post("/auth/resend-verification", credentials);
+        setNotice(message);
+        return;
+      }
+      const { user } = await api.post("/auth/login", credentials);
       login(user, { announce: true });
       navigate("/dashboard");
     } catch (e2) {
+      if (!resend) setVerificationPending(e2.response?.data?.code === "EMAIL_VERIFICATION_REQUIRED");
       setError(e2.message || "Failed to sign in. Please check your credentials.");
     } finally {
       setLoading(false);
@@ -67,7 +79,7 @@ export default function Login() {
             <p>Sign in to continue</p>
           </div>
 
-          <form className="auth-form" onSubmit={handleSubmit}>
+          <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             {/* Email Field */}
             <div className="auth-input-group">
               <label htmlFor="login-email">Email</label>
@@ -80,6 +92,8 @@ export default function Login() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
+                  setVerificationPending(false);
+                  setNotice("");
                   if (emailError) setEmailError(validateEmail(e.target.value));
                 }}
                 onBlur={() => email && setEmailError(validateEmail(email))}
@@ -157,6 +171,13 @@ export default function Login() {
               <div style={{ color: "var(--danger)", fontSize: 13, textAlign: "center", background: "var(--status-danger-bg)", padding: "8px 12px", borderRadius: 8, border: "1px solid var(--status-danger-border)" }}>
                 {error}
               </div>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            {verificationPending && (
+              <button className="btn btn-outline" type="button" disabled={loading || !password}
+                onClick={() => submit(true)}>
+                Resend verification email
+              </button>
             )}
 
             {/* Submit Button */}

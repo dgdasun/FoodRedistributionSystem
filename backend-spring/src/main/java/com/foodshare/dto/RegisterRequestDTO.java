@@ -41,6 +41,8 @@ public class RegisterRequestDTO {
     @Pattern(regexp = EMAIL_REGEX, message = "Please enter a valid email address")
     private String email;
 
+    private String emailVerificationToken;
+
     @NotBlank(message = "Password is required")
     @Size(min = PASSWORD_MIN_LENGTH, message = "Password must be at least 5 characters")
     private String password;
@@ -122,6 +124,14 @@ public class RegisterRequestDTO {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getEmailVerificationToken() {
+        return emailVerificationToken;
+    }
+
+    public void setEmailVerificationToken(String emailVerificationToken) {
+        this.emailVerificationToken = emailVerificationToken;
     }
 
     public String getPassword() {

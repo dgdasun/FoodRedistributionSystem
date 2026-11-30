@@ -24,7 +24,8 @@ String defaultServerUrl() {
 
 class ApiException implements Exception {
   final String message;
-  ApiException(this.message);
+  final String? code;
+  ApiException(this.message, {this.code});
   @override
   String toString() => message;
 }
@@ -78,7 +79,10 @@ class ApiClient {
       if (decoded is Map<String, dynamic>) data = decoded;
     } catch (_) {}
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException((data['error'] ?? data['message'] ?? 'Request failed (${res.statusCode})').toString());
+      throw ApiException(
+        (data['error'] ?? data['message'] ?? 'Request failed (${res.statusCode})').toString(),
+        code: data['code']?.toString(),
+      );
     }
     return data;
   }

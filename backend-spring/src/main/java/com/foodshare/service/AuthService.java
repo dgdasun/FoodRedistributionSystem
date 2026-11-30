@@ -2,12 +2,11 @@ package com.foodshare.service;
 
 import com.foodshare.dto.RegisterRequestDTO;
 import com.foodshare.model.User;
-
-import java.time.Instant;
 import com.foodshare.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -18,12 +17,14 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
+    private final SignupEmailVerificationService signupEmailVerification;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       NotificationService notificationService) {
+                       NotificationService notificationService, SignupEmailVerificationService signupEmailVerification) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.notificationService = notificationService;
+        this.signupEmailVerification = signupEmailVerification;
     }
 
     public Optional<User> login(String email, String password) {
@@ -65,7 +66,6 @@ public class AuthService {
         user.setOrgType(req.getOrgType());
         user.setName(req.getName());
         user.setEmail(req.getEmail());
-        user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
         user.setOrganizationName(req.getOrganizationName());
         user.setOrganizationSize(req.getOrganizationSize() == null ? 0 : req.getOrganizationSize());
         user.setHandlingCapacityKg(req.getHandlingCapacityKg() == null ? 0.0 : req.getHandlingCapacityKg());
@@ -85,7 +85,15 @@ public class AuthService {
         user.setVerified(false); // Beneficiary Registration & Verification module
         user.setAvatar(req.getName().substring(0, 1).toUpperCase());
 
-        User saved = userRepository.save(user);
+        SignupEmailVerificationService.Claim claim = signupEmailVerification.claim(req.getEmail(), req.getEmailVerificationToken());
+        User saved;
+        try {
+            user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
+            saved = userRepository.save(user);
+        } catch (RuntimeException e) {
+            signupEmailVerification.release(claim);
+            throw e;
+        }
         if (!"admin".equals(saved.getRole())) {
             notificationService.notifyAdmins("verification",
                     displayName(saved) + " registered as a " + saved.getRole() + " and is awaiting verification.");
