@@ -1,0 +1,16 @@
+**
+!Dockerfile.render
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/*.config.js
+!frontend/public/
+!frontend/public/**
+!frontend/src/
+!frontend/src/**
+!backend-spring/
+!backend-spring/pom.xml
+!backend-spring/src/
+!backend-spring/src/**
+**/.env*

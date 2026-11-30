@@ -11,10 +11,12 @@ import com.foodshare.model.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+
+import java.time.Duration;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -49,14 +51,20 @@ public class AIClientService {
     private final RestTemplate trainingRestTemplate;
     private final String aiServiceBaseUrl;
 
-    public AIClientService(RestTemplate restTemplate,
-                            @Value("${foodshare.ai-service.base-url}") String aiServiceBaseUrl) {
-        this.restTemplate = restTemplate;
+    public AIClientService(RestTemplateBuilder builder,
+                           @Value("${foodshare.ai-service.base-url}") String aiServiceBaseUrl,
+                           @Value("${AI_SERVICE_TOKEN:}") String token,
+                           @Value("${AI_SERVICE_READ_TIMEOUT_MS:10000}") long readTimeoutMs) {
         this.aiServiceBaseUrl = aiServiceBaseUrl;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(5_000);
-        factory.setReadTimeout(180_000);
-        this.trainingRestTemplate = new RestTemplate(factory);
+        RestTemplateBuilder aiClient = builder.setConnectTimeout(Duration.ofSeconds(5));
+        if (!token.isBlank()) {
+            aiClient = aiClient.additionalInterceptors((request, body, execution) -> {
+                request.getHeaders().setBearerAuth(token);
+                return execution.execute(request, body);
+            });
+        }
+        this.restTemplate = aiClient.setReadTimeout(Duration.ofMillis(readTimeoutMs)).build();
+        this.trainingRestTemplate = aiClient.setReadTimeout(Duration.ofMinutes(3)).build();
     }
 
     /**

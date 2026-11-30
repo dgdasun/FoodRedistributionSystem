@@ -52,8 +52,7 @@ class AppState extends ChangeNotifier {
     await _save(u);
   }
 
-  /// Creates the account and returns it without signing in, so the caller
-  /// can attach a verification document before the home screen replaces it.
+  /// Creates the account and returns it so registration can upload any selected document.
   Future<User> register(Map<String, dynamic> payload) async {
     final data = await api.post('/auth/register', payload);
     return User.fromJson(data['user']);
